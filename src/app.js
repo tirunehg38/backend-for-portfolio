@@ -8,6 +8,7 @@ import {
   errorHandler,
   notFoundHandler,
 } from "./middleware/error.middleware.js";
+import { AppError } from "./utils/AppError.js";
 
 export function createApp() {
   const env = getEnv();
@@ -25,17 +26,25 @@ export function createApp() {
 
   const allowedOrigins = env.frontendUrl
     .split(",")
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
+        const normalizedOrigin = origin ? origin.replace(/\/+$/, "") : "";
+        if (!normalizedOrigin || allowedOrigins.includes(normalizedOrigin)) {
           callback(null, true);
           return;
         }
-        callback(new Error(`Origin ${origin} not allowed by CORS`));
+        callback(
+          new AppError(
+            403,
+            `Origin ${origin} not allowed by CORS`,
+            null,
+            "CORS_NOT_ALLOWED"
+          )
+        );
       },
       credentials: true,
     })
@@ -44,6 +53,14 @@ export function createApp() {
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));
   app.use(cookieParser());
+
+  app.get("/", (_req, res) => {
+    res.status(200).json({
+      ok: true,
+      service: "portfolio-cms-api",
+      health: "/api/health",
+    });
+  });
 
   app.use("/api", apiRoutes);
 

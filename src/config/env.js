@@ -27,7 +27,12 @@ export function getEnv() {
     isTest: nodeEnv === "test",
     port: parsePort(process.env.PORT, 5000),
     frontendUrl: process.env.FRONTEND_URL || "http://localhost:5173",
-    trustProxy: Number(process.env.TRUST_PROXY || 0),
+    trustProxy:
+      process.env.TRUST_PROXY !== undefined && process.env.TRUST_PROXY !== ""
+        ? Number(process.env.TRUST_PROXY)
+        : isProd
+          ? 1
+          : 0,
     databaseUrl: process.env.DATABASE_URL || "",
     databaseSsl: parseBoolean(process.env.DATABASE_SSL, isProd),
     supabaseUrl: process.env.SUPABASE_URL || "",

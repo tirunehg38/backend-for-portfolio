@@ -86,3 +86,36 @@ test("getEnv parses defaults cleanly", () => {
   assert.ok(env.supabaseStorageBucket.length > 0);
   assert.ok(env.cookieName.length > 0);
 });
+
+test("Root route responds cleanly and CORS strips trailing slash on FRONTEND_URL", async () => {
+  const prevFrontend = process.env.FRONTEND_URL;
+  process.env.NODE_ENV = "test";
+  process.env.FRONTEND_URL = "https://my-portfolio.vercel.app/";
+
+  try {
+    const app = createApp();
+    const rootRes = await request(app).get("/");
+    assert.equal(rootRes.status, 200);
+    assert.equal(rootRes.body.ok, true);
+
+    const allowedRes = await request(app)
+      .get("/api/health")
+      .set("Origin", "https://my-portfolio.vercel.app");
+    assert.equal(
+      allowedRes.headers["access-control-allow-origin"],
+      "https://my-portfolio.vercel.app"
+    );
+
+    const blockedRes = await request(app)
+      .get("/api/health")
+      .set("Origin", "https://evil.example.com");
+    assert.equal(blockedRes.status, 403);
+    assert.equal(blockedRes.body.error.code, "CORS_NOT_ALLOWED");
+  } finally {
+    if (prevFrontend !== undefined) {
+      process.env.FRONTEND_URL = prevFrontend;
+    } else {
+      delete process.env.FRONTEND_URL;
+    }
+  }
+});
