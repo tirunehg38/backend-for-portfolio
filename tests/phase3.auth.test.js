@@ -247,3 +247,111 @@ test("Auth controller sets HTTP-only cookie on login, verifies /me, and clears/r
   const afterLogoutRes = await agent.get("/api/auth/me");
   assert.equal(afterLogoutRes.status, 401);
 });
+
+test("Auth controller and requireAdmin also support Bearer token without cookies", async () => {
+  process.env.NODE_ENV = "test";
+  process.env.JWT_SECRET = TEST_ENV.jwtSecret;
+
+  let currentTokenVersion = 1;
+  const passwordHash = await bcrypt.hash("AdminSecret123!", 10);
+
+  const mockQuery = async (sql) => {
+    if (sql.includes("SELECT") && sql.includes("password_hash")) {
+      return {
+        rows: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            email: "admin@example.com",
+            password_hash: passwordHash,
+            name: "Tiruneh",
+            role: "admin",
+            token_version: currentTokenVersion,
+            last_login_at: null,
+            created_at: new Date().toISOString(),
+          },
+        ],
+      };
+    }
+    if (sql.includes("SET token_version = token_version + 1")) {
+      currentTokenVersion += 1;
+      return { rows: [] };
+    }
+    if (sql.includes("SET last_login_at")) {
+      return {
+        rows: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            email: "admin@example.com",
+            name: "Tiruneh",
+            role: "admin",
+            token_version: currentTokenVersion,
+            last_login_at: new Date().toISOString(),
+            created_at: new Date().toISOString(),
+          },
+        ],
+      };
+    }
+    if (sql.includes("SELECT") && sql.includes("WHERE id = $1")) {
+      return {
+        rows: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            email: "admin@example.com",
+            name: "Tiruneh",
+            role: "admin",
+            token_version: currentTokenVersion,
+            last_login_at: new Date().toISOString(),
+            created_at: new Date().toISOString(),
+          },
+        ],
+      };
+    }
+    return { rows: [] };
+  };
+
+  const authController = createAuthController({
+    authService: {
+      loginAdmin: (body, opts) =>
+        loginAdmin(body, { ...opts, dbQuery: mockQuery }),
+      revokeAdminSession: (token, opts) =>
+        revokeAdminSession(token, { ...opts, dbQuery: mockQuery }),
+    },
+  });
+
+  const requireAdmin = createRequireAdmin({
+    verifier: (token, opts) =>
+      verifyAdminToken(token, { ...opts, dbQuery: mockQuery }),
+  });
+
+  const testApp = express();
+  testApp.use(express.json());
+  testApp.use(cookieParser());
+  testApp.post("/api/auth/login", validate(loginSchema), authController.login);
+  testApp.post("/api/auth/logout", authController.logout);
+  testApp.get("/api/auth/me", requireAdmin, authController.me);
+  testApp.use(errorHandler);
+
+  const loginRes = await request(testApp)
+    .post("/api/auth/login")
+    .send({ email: "admin@example.com", password: "AdminSecret123!" });
+
+  assert.equal(loginRes.status, 200);
+  assert.ok(loginRes.body.token);
+
+  const meRes = await request(testApp)
+    .get("/api/auth/me")
+    .set("Authorization", `Bearer ${loginRes.body.token}`);
+  assert.equal(meRes.status, 200);
+  assert.equal(meRes.body.user.email, "admin@example.com");
+
+  const logoutRes = await request(testApp)
+    .post("/api/auth/logout")
+    .set("Authorization", `Bearer ${loginRes.body.token}`);
+  assert.equal(logoutRes.status, 200);
+  assert.equal(currentTokenVersion, 2);
+
+  const afterLogoutRes = await request(testApp)
+    .get("/api/auth/me")
+    .set("Authorization", `Bearer ${loginRes.body.token}`);
+  assert.equal(afterLogoutRes.status, 401);
+});

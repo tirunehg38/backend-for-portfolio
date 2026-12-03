@@ -1,4 +1,5 @@
 import { getEnv } from "../config/env.js";
+import { extractAdminToken } from "../middleware/auth.middleware.js";
 import {
   buildAuthCookieOptions,
   buildClearCookieOptions,
@@ -18,12 +19,13 @@ export function createAuthController({
       res.status(200).json({
         ok: true,
         user,
+        token,
       });
     },
 
     async logout(req, res) {
       const env = getEnv();
-      const token = req.cookies?.[env.cookieName];
+      const token = extractAdminToken(req, env);
 
       await authService.revokeAdminSession(token, { env });
       res.clearCookie(env.cookieName, buildClearCookieOptions(env));
