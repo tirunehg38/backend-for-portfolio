@@ -24,9 +24,21 @@ test("slugifyTitle and project validators enforce clean input", () => {
     category: "Full-Stack",
     stack: ["React", "PostgreSQL"],
     repoUrl: "https://github.com/example/repo",
+    demoUrl: "demo.example.com",
   });
   assert.equal(parsed.published, true);
   assert.equal(parsed.featured, false);
+  assert.equal(parsed.repoUrl, "https://github.com/example/repo");
+  assert.equal(parsed.demoUrl, "https://demo.example.com");
+
+  const normalizedRepo = projectPayloadSchema.parse({
+    title: "Normalized Repo",
+    category: "Frontend",
+    repoUrl: "github.com/example/normalized",
+    demoUrl: null,
+  });
+  assert.equal(normalizedRepo.repoUrl, "https://github.com/example/normalized");
+  assert.equal(normalizedRepo.demoUrl, "");
 
   assert.throws(() =>
     projectPayloadSchema.parse({

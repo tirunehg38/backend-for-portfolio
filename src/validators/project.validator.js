@@ -1,15 +1,21 @@
 import { z } from "zod";
 
-const optionalUrlSchema = z
-  .string()
-  .trim()
-  .max(500)
-  .refine(
-    (val) => !val || /^https?:\/\/.+/i.test(val),
-    "URL must start with http:// or https://"
-  )
-  .optional()
-  .default("");
+const optionalUrlSchema = z.preprocess(
+  (raw) => {
+    if (raw === undefined || raw === null) return "";
+    const trimmed = String(raw).trim();
+    if (!trimmed) return "";
+    const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+    return hasScheme ? trimmed : `https://${trimmed}`;
+  },
+  z
+    .string()
+    .max(500)
+    .refine(
+      (val) => !val || /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(val) || /^https?:\/\/localhost(:\d+)?(\/.*)?$/i.test(val),
+      "URL must be a valid http:// or https:// address"
+    )
+);
 
 const slugSchema = z
   .string()
